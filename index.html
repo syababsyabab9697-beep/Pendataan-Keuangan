@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Catatan Keuangan</title>
-<meta name="claude:search" content="Aplikasi pencatatan keuangan pribadi berbahasa Indonesia. Mencatat pemasukan dan pengeluaran per kategori, menetapkan anggaran bulanan, memberi peringatan jika melebihi anggaran, bisa ganti tahun, dan ekspor ke Excel (CSV) atau PDF. Mirip aplikasi budget planner.">
+<meta name="claude:search" content="Aplikasi pencatatan keuangan pribadi berbahasa Indonesia. Mencatat pemasukan dan pengeluaran per kategori, menetapkan anggaran bulanan, mengelola tagihan rutin dengan pengingat jatuh tempo, memberi peringatan jika melebihi anggaran, bisa ganti tahun, dan ekspor ke Excel (CSV) atau PDF. Mirip aplikasi budget planner.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f4;--card:#fff;--tx:#1d2a24;--mut:#6b7a72;--bd:#dfe5e0;--pri:#1f7a57;--red:#c0392b;--amb:#d68910;--inc:#1f7a57}
@@ -33,6 +33,7 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical
 .r{text-align:right}
 .sec{display:none}.sec.on{display:block}
 .x{background:none;border:0;color:var(--red);padding:2px 6px}
+.db{color:var(--red)}
 .small{font-size:12px;color:var(--mut)}
 @media print{body{max-width:none}.noprint{display:none!important}.sec{display:block!important}.card{break-inside:avoid}}
 </style>
@@ -50,7 +51,7 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical
 <div><div class="k">Sisa</div><div class="v" id="sBal"></div></div>
 </div></div>
 <div class="row tabs noprint">
-<button data-t="t1" class="on">Transaksi</button><button data-t="t2">Anggaran</button><button data-t="t3">Ekspor</button>
+<button data-t="t1" class="on">Transaksi</button><button data-t="t2">Anggaran</button><button data-t="t4">Tagihan</button><button data-t="t3">Ekspor</button>
 </div>
 
 <div class="sec on" id="t1">
@@ -61,7 +62,7 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical
 <input id="fd" type="date" class="grow"><select id="fc" class="grow"></select>
 </div>
 <div class="row" style="margin-top:8px">
-<input id="fa" type="number" inputmode="numeric" placeholder="Jumlah (Rp)" class="grow"><input id="fn" placeholder="Catatan (opsional)" class="grow">
+<input id="fa" type="text" inputmode="numeric" placeholder="Jumlah (Rp)" class="grow num"><input id="fn" placeholder="Catatan (opsional)" class="grow">
 </div>
 <button id="add" class="p" style="width:100%;margin-top:8px">Simpan</button>
 </div>
@@ -72,13 +73,24 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical
 <div class="card">
 <h2>Gaji &amp; anggaran per bulan</h2>
 <div class="k">Estimasi gaji / pemasukan per bulan (Rp)</div>
-<input id="sal" type="number" inputmode="numeric">
+<input id="sal" type="text" inputmode="numeric" class="num">
 <div id="alloc" class="small" style="margin:6px 0"></div>
 </div>
 <div class="card"><h2>Anggaran per kategori</h2><div id="bl"></div>
 <div class="row noprint" style="margin-top:8px"><input id="nc" placeholder="Kategori baru, mis. Zakat" class="grow"><button id="anc">Tambah</button></div>
 </div>
 </div>
+
+<div class="sec" id="t4">
+<div class="card"><h2>Tagihan rutin bulanan</h2><div id="bills"></div></div>
+<div class="card noprint"><h2>Tambah tagihan</h2>
+<div class="row"><input id="bn" placeholder="Nama, mis. Internet" class="grow"><select id="bc" class="grow"></select></div>
+<div class="row" style="margin-top:8px"><input id="ba" type="text" inputmode="numeric" placeholder="Jumlah (Rp)" class="grow num"><input id="bd" type="number" min="1" max="31" placeholder="Tgl jatuh tempo (1-31)" class="grow"></div>
+<div class="row" style="margin-top:8px"><div class="grow"><div class="k">Mulai bulan</div><input id="bs" type="month"></div><div class="grow"><div class="k">Sampai bulan (opsional)</div><input id="be" type="month"></div></div>
+<label class="row" style="margin-top:8px"><input id="bauto" type="checkbox" style="width:auto" checked> Catat otomatis sebagai pengeluaran saat jatuh tempo</label>
+<button id="badd" class="p" style="width:100%;margin-top:8px">Simpan tagihan</button>
+<p class="small">Tagihan otomatis dicatat saat aplikasi dibuka pada atau setelah tanggal jatuh tempo. Tagihan yang belum dicatat diingatkan 3 hari sebelum jatuh tempo, dan di akhir bulan jika belum dicatat.</p>
+</div></div>
 
 <div class="sec" id="t3">
 <div class="card noprint">
@@ -95,17 +107,28 @@ const $=id=>document.getElementById(id);
 const MON=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const DEF={year:new Date().getFullYear(),sal:0,type:"e",
 cats:{e:["Jajan & makan","Sayur & dapur","Internet & pulsa","Listrik & air","Transportasi","Pendidikan","Sedekah & zakat","Kesehatan","Tabungan","Lainnya"],i:["Gaji","Bonus","Usaha","Lainnya"]},
-bud:{},tx:[]};
+bud:{},tx:[],bills:[],paid:{}};
 let S=JSON.parse(JSON.stringify(DEF)),mo=new Date().getMonth()+1,tab="t1";
 try{const x=localStorage.getItem("keu");if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 const save=()=>{try{localStorage.setItem("keu",JSON.stringify(S))}catch(e){}};
+const N=n=>n?Math.round(n).toLocaleString("id-ID"):"";const P=s=>+String(s).replace(/\D/g,"")||0;
 const rp=n=>"Rp "+Math.round(n).toLocaleString("id-ID");
+function ymNow(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
+function todayISO(){return ymNow()+"-"+String(new Date().getDate()).padStart(2,"0")}
+function dueDate(ym,day){const last=new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate();return ym+"-"+String(Math.min(day,last)).padStart(2,"0")}
+function months(from,to){const r=[];let y=+from.slice(0,4),m=+from.slice(5,7);while(y+"-"+String(m).padStart(2,"0")<=to){r.push(y+"-"+String(m).padStart(2,"0"));if(++m>12){m=1;y++}}return r}
+function payBill(b,ym,auto){const k=b.id+"|"+ym;if(S.paid[k])return;const id=Date.now()*1000+Math.floor(Math.random()*1000);S.tx.push({id,d:dueDate(ym,b.day),t:"e",c:b.cat,a:b.amt,n:b.name+(auto?" (otomatis)":""),bill:k});S.paid[k]=id}
+function runAuto(){const iso=todayISO(),cur=ymNow();let ch=0;S.bills.forEach(b=>{if(!b.auto)return;months(b.from,b.to&&b.to<cur?b.to:cur).forEach(ym=>{if(dueDate(ym,b.day)<=iso&&!S.paid[b.id+"|"+ym]){payBill(b,ym,true);ch=1}})});if(ch)save()}
+function billWarn(){const iso=todayISO(),cur=ymNow(),dim=new Date(+cur.slice(0,4),+cur.slice(5,7),0).getDate(),dn=+iso.slice(8);let h="";
+S.bills.forEach(b=>{months(b.from,b.to&&b.to<cur?b.to:cur).forEach(ym=>{const k=b.id+"|"+ym;if(S.paid[k])return;const due=dueDate(ym,b.day),btn=`<button class="pb noprint" data-b="${b.id}" data-m="${ym}">Catat</button>`,tag=`<b>${esc(b.name)}</b> (${rp(b.amt)})`;
+if(due<iso)h+=`<div class="warn">⚠️ ${tag} jatuh tempo ${due.slice(8)}/${ym.slice(5)}/${ym.slice(0,4)} dan belum dicatat. ${btn}</div>`;
+else if(ym==cur){const dd=+due.slice(8)-dn;if(dd<=3)h+=`<div class="warn a">🔔 ${tag} jatuh tempo ${dd?dd+" hari lagi":"hari ini"} (tgl ${+due.slice(8)}). ${btn}</div>`;else if(dn>=dim-4)h+=`<div class="warn a">🔔 Akhir bulan: ${tag} belum dicatat. ${btn}</div>`}})});return h}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("mo").innerHTML='<option value="0">Setahun penuh</option>'+MON.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("");
 $("mo").value=mo;$("yr").value=S.year;
 const inScope=t=>{const[y,m]=t.d.split("-").map(Number);return y==S.year&&(mo==0||m==mo)};
 const mult=()=>mo==0?12:1;
-function fillCats(){$("fc").innerHTML=S.cats[S.type].map(c=>`<option>${esc(c)}</option>`).join("");
+function fillCats(){$("fc").innerHTML=S.cats[S.type].map(c=>`<option>${esc(c)}</option>`).join("");$("bc").innerHTML=S.cats.e.map(c=>`<option>${esc(c)}</option>`).join("");
 $("bE").className="grow"+(S.type=="e"?" p":"");$("bI").className="grow"+(S.type=="i"?" p":"")}
 function render(){
 const tx=S.tx.filter(inScope);
@@ -121,15 +144,20 @@ else if(B&&p>=80)w+=`<div class="warn a">🔔 <b>${esc(c)}</b> sudah ${Math.roun
 else if(!B&&s)w+=`<div class="warn a">ℹ️ <b>${esc(c)}</b> ada pengeluaran ${rp(s)} tetapi belum ada anggaran.</div>`;
 return `<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${esc(c)}</b><span class="small">${rp(s)} / ${rp(B)}</span></div>
 <div class="bar"><i style="width:${Math.min(p,100)}%;background:${s>B&&B?"var(--red)":p>=80?"var(--amb)":"var(--pri)"}"></i></div>
-<div class="row noprint"><input type="number" inputmode="numeric" value="${b||""}" placeholder="Anggaran per bulan" data-i="${i}" class="bi grow"></div></div>`}).join("");
-$("warns").innerHTML=w;
+<div class="row noprint"><input type="text" inputmode="numeric" value="${N(b)}" placeholder="Anggaran per bulan" data-i="${i}" class="bi num grow"></div></div>`}).join("");
+$("warns").innerHTML=billWarn()+w;
 const gaji=S.sal||0;
 $("alloc").innerHTML=gaji?`Total anggaran ${rp(tot)} per bulan. `+(tot>gaji?`<b class="exp">Melebihi gaji ${rp(tot-gaji)}.</b>`:`Belum dialokasikan: <b>${rp(gaji-tot)}</b>.`):"Isi gaji untuk melihat sisa yang belum dialokasikan.";
-document.querySelectorAll(".bi").forEach(el=>el.onchange=()=>{S.bud[S.cats.e[el.dataset.i]]=+el.value||0;save();render()});
+document.querySelectorAll(".bi").forEach(el=>el.onchange=()=>{S.bud[S.cats.e[el.dataset.i]]=P(el.value);save();render()});
 const L=tx.slice().sort((a,b)=>b.d.localeCompare(a.d));
 $("tb").innerHTML=L.length?`<tr><th>Tgl</th><th>Kategori</th><th class="r">Jumlah</th><th class="noprint"></th></tr>`+L.map(t=>`<tr><td>${t.d.slice(8)}/${t.d.slice(5,7)}</td><td>${esc(t.c)}<div class="small">${esc(t.n||"")}</div></td><td class="r ${t.t=="i"?"inc":"exp"}">${t.t=="i"?"+":"−"}${rp(t.a)}</td><td class="noprint"><button class="x" data-id="${t.id}">✕</button></td></tr>`).join(""):'<tr><td class="small">Belum ada transaksi.</td></tr>';
-document.querySelectorAll(".x").forEach(b=>b.onclick=()=>{S.tx=S.tx.filter(t=>t.id!=b.dataset.id);save();render()});
-$("sal").value=S.sal||"";
+document.querySelectorAll(".x").forEach(b=>b.onclick=()=>{const t=S.tx.find(t=>t.id==b.dataset.id);if(t&&t.bill){const bl=S.bills.find(x=>x.id==t.bill.split("|")[0]);if(bl&&bl.auto)S.paid[t.bill]="x";else delete S.paid[t.bill]}S.tx=S.tx.filter(t=>t.id!=b.dataset.id);save();render()});
+const cur=ymNow();
+$("bills").innerHTML=S.bills.length?S.bills.map(b=>{const k=b.id+"|"+cur,act=cur>=b.from&&(!b.to||cur<=b.to),pd=S.paid[k],st=!act?"di luar masa berlaku":pd==="x"?"⛔ dibatalkan bulan ini":pd?"✅ bulan ini sudah dicatat":"⏳ belum dicatat bulan ini";
+return `<div style="margin:10px 0;padding-bottom:8px;border-bottom:1px solid var(--bd)"><div class="row" style="justify-content:space-between"><b>${esc(b.name)}</b><span>${rp(b.amt)}</span></div><div class="small">${esc(b.cat)} · jatuh tempo tgl ${b.day} · ${b.auto?"otomatis":"manual"} · ${b.from}${b.to?" s/d "+b.to:" dst"}</div><div class="small">${st}</div><div class="row noprint" style="margin-top:4px">${act&&!pd?`<button class="pb" data-b="${b.id}" data-m="${cur}">Tandai lunas</button>`:""}<button class="db" data-b="${b.id}">Hapus tagihan</button></div></div>`}).join(""):'<div class="small">Belum ada tagihan rutin.</div>';
+document.querySelectorAll(".db").forEach(b=>b.onclick=()=>{S.bills=S.bills.filter(x=>x.id!=b.dataset.b);save();render()});
+document.querySelectorAll(".pb").forEach(b=>b.onclick=()=>{const bl=S.bills.find(x=>x.id==b.dataset.b);if(bl){payBill(bl,b.dataset.m,false);save();render()}});
+$("sal").value=N(S.sal);
 }
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
 document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x==b));
@@ -137,9 +165,9 @@ document.querySelectorAll(".sec").forEach(s=>s.classList.toggle("on",s.id==b.dat
 $("bE").onclick=()=>{S.type="e";fillCats()};$("bI").onclick=()=>{S.type="i";fillCats()};
 $("yr").onchange=()=>{S.year=+$("yr").value||S.year;save();render()};
 $("mo").onchange=()=>{mo=+$("mo").value;render()};
-$("sal").onchange=()=>{S.sal=+$("sal").value||0;save();render()};
-$("fd").value=new Date().toISOString().slice(0,10);
-$("add").onclick=()=>{const a=+$("fa").value;if(!a||a<=0||!$("fd").value)return;
+$("sal").onchange=()=>{S.sal=P($("sal").value);save();render()};
+$("fd").value=todayISO();
+$("add").onclick=()=>{const a=P($("fa").value);if(!a||a<=0||!$("fd").value)return;
 S.tx.push({id:Date.now(),d:$("fd").value,t:S.type,c:$("fc").value,a,n:$("fn").value});
 const y=+$("fd").value.slice(0,4);if(y!=S.year){S.year=y;$("yr").value=y}
 $("fa").value="";$("fn").value="";save();render()};
@@ -152,7 +180,11 @@ rows.push([]);rows.push(["Anggaran bulanan per kategori"]);S.cats.e.forEach(c=>r
 dl("keuangan-"+S.year+".csv","\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n"))};
 $("bk").onclick=()=>dl("cadangan-keuangan.json",JSON.stringify(S));
 $("rs").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.tx&&j.cats){S=Object.assign(JSON.parse(JSON.stringify(DEF)),j);save();$("yr").value=S.year;fillCats();render()}}catch(x){alert2("File cadangan tidak valid.")}};
-fillCats();render();
+document.addEventListener("input",e=>{const el=e.target;if(!el.classList||!el.classList.contains("num"))return;const d=el.value.replace(/\D/g,"");el.value=d?(+d).toLocaleString("id-ID"):""});
+$("badd").onclick=()=>{const n=$("bn").value.trim(),a=P($("ba").value),d=+$("bd").value;if(!n||!a||!(d>=1&&d<=31))return alert2("Isi nama, jumlah, dan tanggal jatuh tempo (1-31).");
+S.bills.push({id:Date.now(),name:n,cat:$("bc").value,amt:a,day:d,from:$("bs").value||ymNow(),to:$("be").value||"",auto:$("bauto").checked});
+["bn","ba","bd","be"].forEach(i=>$(i).value="");runAuto();save();render()};
+$("bs").value=ymNow();runAuto();fillCats();render();
 </script>
 </body>
 </html>
