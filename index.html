@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Catatan Keuangan</title>
+<meta name="claude:search" content="Aplikasi pencatatan keuangan pribadi berbahasa Indonesia. Mencatat pemasukan dan pengeluaran per kategori, menetapkan anggaran bulanan, memberi peringatan jika melebihi anggaran, bisa ganti tahun, dan ekspor ke Excel (CSV) atau PDF. Mirip aplikasi budget planner.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f4;--card:#fff;--tx:#1d2a24;--mut:#6b7a72;--bd:#dfe5e0;--pri:#1f7a57;--red:#c0392b;--amb:#d68910;--inc:#1f7a57}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141a17;--card:#1d2621;--tx:#e8efea;--mut:#93a39a;--bd:#2c3832;--pri:#3fb584;--red:#ef6b5b;--amb:#e6a93a;--inc:#3fb584}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141a17;--card:#1d2621;--tx:#e8efea;--mut:#93a39a;--bd:#2c3832;--pri:#3fb584;--red:#ef6b5b;--amb:#e6a93a;--inc:#3fb584}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:760px;margin:auto;padding:12px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px;min-width:0}
+input,select{width:100%}
+button{cursor:pointer;width:auto}
+button.p{background:var(--pri);color:#fff;border-color:var(--pri)}
+.tabs button{flex:1;border-radius:8px}.tabs button.on{background:var(--pri);color:#fff}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.k{font-size:12px;color:var(--mut)}.v{font-weight:700;font-size:16px;word-break:break-word}
+.inc{color:var(--inc)}.exp{color:var(--red)}
+.bar{height:8px;background:var(--bd);border-radius:6px;overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%;background:var(--pri)}
+.warn{border-left:4px solid var(--red);background:var(--card);padding:8px 10px;margin:6px 0;border-radius:6px;font-size:14px}
+.warn.a{border-color:var(--amb)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+.r{text-align:right}
+.sec{display:none}.sec.on{display:block}
+.x{background:none;border:0;color:var(--red);padding:2px 6px}
+.small{font-size:12px;color:var(--mut)}
+@media print{body{max-width:none}.noprint{display:none!important}.sec{display:block!important}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="row noprint" style="justify-content:space-between">
+<h1>💰 Catatan Keuangan</h1>
+<div class="row"><span class="k">Tahun</span><input id="yr" type="number" min="2000" max="2100" style="width:84px"></div>
+</div>
+<div class="row" style="margin-top:6px"><select id="mo" class="grow"></select></div>
+<div id="warns"></div>
+<div class="card"><div class="g3">
+<div><div class="k">Pemasukan</div><div class="v inc" id="sInc"></div></div>
+<div><div class="k">Pengeluaran</div><div class="v exp" id="sExp"></div></div>
+<div><div class="k">Sisa</div><div class="v" id="sBal"></div></div>
+</div></div>
+<div class="row tabs noprint">
+<button data-t="t1" class="on">Transaksi</button><button data-t="t2">Anggaran</button><button data-t="t3">Ekspor</button>
+</div>
+
+<div class="sec on" id="t1">
+<div class="card noprint">
+<h2>Catat baru</h2>
+<div class="row"><button id="bE" class="p grow">Pengeluaran</button><button id="bI" class="grow">Pemasukan</button></div>
+<div class="row" style="margin-top:8px">
+<input id="fd" type="date" class="grow"><select id="fc" class="grow"></select>
+</div>
+<div class="row" style="margin-top:8px">
+<input id="fa" type="number" inputmode="numeric" placeholder="Jumlah (Rp)" class="grow"><input id="fn" placeholder="Catatan (opsional)" class="grow">
+</div>
+<button id="add" class="p" style="width:100%;margin-top:8px">Simpan</button>
+</div>
+<div class="card"><h2>Daftar transaksi</h2><div class="tw"><table id="tb"></table></div></div>
+</div>
+
+<div class="sec" id="t2">
+<div class="card">
+<h2>Gaji &amp; anggaran per bulan</h2>
+<div class="k">Estimasi gaji / pemasukan per bulan (Rp)</div>
+<input id="sal" type="number" inputmode="numeric">
+<div id="alloc" class="small" style="margin:6px 0"></div>
+</div>
+<div class="card"><h2>Anggaran per kategori</h2><div id="bl"></div>
+<div class="row noprint" style="margin-top:8px"><input id="nc" placeholder="Kategori baru, mis. Zakat" class="grow"><button id="anc">Tambah</button></div>
+</div>
+</div>
+
+<div class="sec" id="t3">
+<div class="card noprint">
+<h2>Ambil data</h2>
+<div class="row"><button id="csv" class="p grow">Unduh Excel (.csv) tahun ini</button></div>
+<p class="small">File .csv langsung terbuka di Excel. Untuk PDF: buka menu Export → PDF pada halaman artifact ini (laporan tercetak rapi tanpa tombol).</p>
+<div class="row"><button id="bk" class="grow">Cadangkan data (.json)</button><label class="grow"><button onclick="rs.click()" style="width:100%">Pulihkan dari cadangan</button><input id="rs" type="file" accept=".json" hidden></label></div>
+<p class="small">Data tersimpan di browser perangkat ini. Cadangkan secara berkala.</p>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const MON=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const DEF={year:new Date().getFullYear(),sal:0,type:"e",
+cats:{e:["Jajan & makan","Sayur & dapur","Internet & pulsa","Listrik & air","Transportasi","Pendidikan","Sedekah & zakat","Kesehatan","Tabungan","Lainnya"],i:["Gaji","Bonus","Usaha","Lainnya"]},
+bud:{},tx:[]};
+let S=JSON.parse(JSON.stringify(DEF)),mo=new Date().getMonth()+1,tab="t1";
+try{const x=localStorage.getItem("keu");if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
+const save=()=>{try{localStorage.setItem("keu",JSON.stringify(S))}catch(e){}};
+const rp=n=>"Rp "+Math.round(n).toLocaleString("id-ID");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("mo").innerHTML='<option value="0">Setahun penuh</option>'+MON.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("");
+$("mo").value=mo;$("yr").value=S.year;
+const inScope=t=>{const[y,m]=t.d.split("-").map(Number);return y==S.year&&(mo==0||m==mo)};
+const mult=()=>mo==0?12:1;
+function fillCats(){$("fc").innerHTML=S.cats[S.type].map(c=>`<option>${esc(c)}</option>`).join("");
+$("bE").className="grow"+(S.type=="e"?" p":"");$("bI").className="grow"+(S.type=="i"?" p":"")}
+function render(){
+const tx=S.tx.filter(inScope);
+const inc=tx.filter(t=>t.t=="i").reduce((a,t)=>a+t.a,0),exp=tx.filter(t=>t.t=="e").reduce((a,t)=>a+t.a,0);
+$("sInc").textContent=rp(inc);$("sExp").textContent=rp(exp);$("sBal").textContent=rp(inc-exp);
+$("sBal").style.color=inc-exp<0?"var(--red)":"";
+const sp={};tx.filter(t=>t.t=="e").forEach(t=>sp[t.c]=(sp[t.c]||0)+t.a);
+let w="",tot=0;
+$("bl").innerHTML=S.cats.e.map((c,i)=>{const b=(S.bud[c]||0),B=b*mult(),s=sp[c]||0;tot+=b;
+const p=B?s/B*100:0;
+if(B&&s>B)w+=`<div class="warn">⚠️ <b>${esc(c)}</b> melebihi anggaran ${rp(s-B)} (terpakai ${rp(s)} dari ${rp(B)}).</div>`;
+else if(B&&p>=80)w+=`<div class="warn a">🔔 <b>${esc(c)}</b> sudah ${Math.round(p)}% dari anggaran. Sisa ${rp(B-s)}.</div>`;
+else if(!B&&s)w+=`<div class="warn a">ℹ️ <b>${esc(c)}</b> ada pengeluaran ${rp(s)} tetapi belum ada anggaran.</div>`;
+return `<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${esc(c)}</b><span class="small">${rp(s)} / ${rp(B)}</span></div>
+<div class="bar"><i style="width:${Math.min(p,100)}%;background:${s>B&&B?"var(--red)":p>=80?"var(--amb)":"var(--pri)"}"></i></div>
+<div class="row noprint"><input type="number" inputmode="numeric" value="${b||""}" placeholder="Anggaran per bulan" data-i="${i}" class="bi grow"></div></div>`}).join("");
+$("warns").innerHTML=w;
+const gaji=S.sal||0;
+$("alloc").innerHTML=gaji?`Total anggaran ${rp(tot)} per bulan. `+(tot>gaji?`<b class="exp">Melebihi gaji ${rp(tot-gaji)}.</b>`:`Belum dialokasikan: <b>${rp(gaji-tot)}</b>.`):"Isi gaji untuk melihat sisa yang belum dialokasikan.";
+document.querySelectorAll(".bi").forEach(el=>el.onchange=()=>{S.bud[S.cats.e[el.dataset.i]]=+el.value||0;save();render()});
+const L=tx.slice().sort((a,b)=>b.d.localeCompare(a.d));
+$("tb").innerHTML=L.length?`<tr><th>Tgl</th><th>Kategori</th><th class="r">Jumlah</th><th class="noprint"></th></tr>`+L.map(t=>`<tr><td>${t.d.slice(8)}/${t.d.slice(5,7)}</td><td>${esc(t.c)}<div class="small">${esc(t.n||"")}</div></td><td class="r ${t.t=="i"?"inc":"exp"}">${t.t=="i"?"+":"−"}${rp(t.a)}</td><td class="noprint"><button class="x" data-id="${t.id}">✕</button></td></tr>`).join(""):'<tr><td class="small">Belum ada transaksi.</td></tr>';
+document.querySelectorAll(".x").forEach(b=>b.onclick=()=>{S.tx=S.tx.filter(t=>t.id!=b.dataset.id);save();render()});
+$("sal").value=S.sal||"";
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x==b));
+document.querySelectorAll(".sec").forEach(s=>s.classList.toggle("on",s.id==b.dataset.t))});
+$("bE").onclick=()=>{S.type="e";fillCats()};$("bI").onclick=()=>{S.type="i";fillCats()};
+$("yr").onchange=()=>{S.year=+$("yr").value||S.year;save();render()};
+$("mo").onchange=()=>{mo=+$("mo").value;render()};
+$("sal").onchange=()=>{S.sal=+$("sal").value||0;save();render()};
+$("fd").value=new Date().toISOString().slice(0,10);
+$("add").onclick=()=>{const a=+$("fa").value;if(!a||a<=0||!$("fd").value)return;
+S.tx.push({id:Date.now(),d:$("fd").value,t:S.type,c:$("fc").value,a,n:$("fn").value});
+const y=+$("fd").value.slice(0,4);if(y!=S.year){S.year=y;$("yr").value=y}
+$("fa").value="";$("fn").value="";save();render()};
+$("anc").onclick=()=>{const n=$("nc").value.trim();if(n&&!S.cats.e.includes(n)){S.cats.e.push(n);$("nc").value="";save();fillCats();render()}};
+async function dl(name,data){try{const d=await claude.use("downloads");if(!d)return alert2("Unduhan tidak tersedia di tampilan ini.");await d.save({filename:name,data})}catch(e){}}
+function alert2(m){$("warns").insertAdjacentHTML("afterbegin",`<div class="warn a noprint">${m}</div>`)}
+$("csv").onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+const rows=[["Tanggal","Jenis","Kategori","Jumlah","Catatan"]].concat(S.tx.filter(t=>t.d.startsWith(S.year+"-")).sort((a,b)=>a.d.localeCompare(b.d)).map(t=>[t.d,t.t=="i"?"Pemasukan":"Pengeluaran",t.c,t.a,t.n||""]));
+rows.push([]);rows.push(["Anggaran bulanan per kategori"]);S.cats.e.forEach(c=>rows.push(["","",c,S.bud[c]||0,""]));
+dl("keuangan-"+S.year+".csv","\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n"))};
+$("bk").onclick=()=>dl("cadangan-keuangan.json",JSON.stringify(S));
+$("rs").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.tx&&j.cats){S=Object.assign(JSON.parse(JSON.stringify(DEF)),j);save();$("yr").value=S.year;fillCats();render()}}catch(x){alert2("File cadangan tidak valid.")}};
+fillCats();render();
+</script>
+</body>
+</html>
